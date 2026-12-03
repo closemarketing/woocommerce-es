@@ -47,7 +47,7 @@ class Checkout {
 		add_filter( 'woocommerce_admin_billing_fields', array( $this, 'add_billing_shipping_fields_admin' ) );
 		add_filter( 'woocommerce_admin_shipping_fields', array( $this, 'add_billing_shipping_fields_admin' ) );
 		add_filter( 'woocommerce_load_order_data', array( $this, 'add_var_load_order_data' ) );
-		add_action( 'woocommerce_email_after_order_table', array( $this, 'email_key_notification' ), 10, 1 );
+		add_action( 'woocommerce_email_after_order_table', array( $this, 'email_key_notification' ), 10, 3 );
 		add_filter( 'wpo_wcpdf_billing_address', array( $this, 'add_vat_invoices' ), 10, 2 );
 
 		$show_vat = isset( $this->setttings_public['vat_show'] ) ? $this->setttings_public['vat_show'] : 'yes';
@@ -62,6 +62,7 @@ class Checkout {
 		// Save and display additional checkout fields.
 		add_action( 'woocommerce_checkout_update_order_meta', array( $this, 'save_additional_checkout_fields' ) );
 		add_action( 'woocommerce_admin_order_data_after_billing_address', array( $this, 'display_additional_checkout_fields_admin' ) );
+		add_action( 'woocommerce_admin_order_data_after_billing_address', array( $this, 'display_invalid_vat_warning_admin' ), 5 );
 
 		$remove_free = isset( $this->setttings_public['remove_free'] ) ? $this->setttings_public['remove_free'] : 'no';
 		if ( 'yes' === $remove_free ) {
@@ -243,12 +244,64 @@ class Checkout {
 	/**
 	 * Adds NIF in email notification
 	 *
+	 * @param object $order         Order object.
+	 * @param bool   $sent_to_admin Whether the email is sent to the admin.
+	 * @param bool   $plain_text    Whether the email is plain text.
+	 * @return void
+	 */
+	public function email_key_notification( $order, $sent_to_admin = false, $plain_text = false ) {
+		echo '<p><strong>' . esc_html__( 'VAT No', 'woocommerce-es' ) . ':</strong> ';
+		echo esc_html( get_post_meta( $order->get_id(), '_billing_vat', true ) ) . '</p>';
+
+		// Warn the shop manager only: customers must not receive internal validation warnings.
+		if ( $sent_to_admin ) {
+			$warning = $this->get_invalid_vat_warning( $order );
+			if ( ! empty( $warning ) ) {
+				if ( $plain_text ) {
+					echo "\n" . esc_html( $warning ) . "\n";
+				} else {
+					echo '<p style="color:#b32d2e;"><strong>' . esc_html( $warning ) . '</strong></p>';
+				}
+			}
+		}
+	}
+
+	/**
+	 * Get the warning text when the order VAT number failed validation.
+	 *
+	 * @param object $order Order object.
+	 * @return string Empty when the VAT number is empty or was not marked as invalid.
+	 */
+	private function get_invalid_vat_warning( $order ) {
+		$order_id = $order->get_id();
+		if ( 'no' !== get_post_meta( $order_id, '_vat_number_validated', true ) ) {
+			return '';
+		}
+		if ( '' === (string) get_post_meta( $order_id, '_billing_vat', true ) ) {
+			return '';
+		}
+
+		$warning = __( 'Warning: the VAT/NIF number of this order is incorrect and could not be validated.', 'woocommerce-es' );
+		$result  = get_post_meta( $order_id, '_vat_validation_result', true );
+		if ( is_array( $result ) && ! empty( $result['message'] ) ) {
+			$warning .= ' ' . wp_strip_all_tags( $result['message'] );
+		}
+
+		return $warning;
+	}
+
+	/**
+	 * Show a warning in the admin order page when the VAT/NIF is incorrect.
+	 *
 	 * @param object $order Order object.
 	 * @return void
 	 */
-	public function email_key_notification( $order ) {
-		echo '<p><strong>' . esc_html__( 'VAT No', 'woocommerce-es' ) . ':</strong> ';
-		echo esc_html( get_post_meta( $order->get_id(), '_billing_vat', true ) ) . '</p>';
+	public function display_invalid_vat_warning_admin( $order ) {
+		$warning = $this->get_invalid_vat_warning( $order );
+		if ( empty( $warning ) ) {
+			return;
+		}
+		echo '<div class="notice notice-error inline" style="margin:10px 0;"><p><strong>' . esc_html( $warning ) . '</strong></p></div>';
 	}
 
 	/**
