@@ -72,6 +72,7 @@ $products = [
 		'desc'   => Description of the product
 		'sku'    => Product SKU
 		'price'  => Normal price of the product without taxes
+		'cost'   => Cost price. Saved in Cost of Goods for WooCommerce when active (see docs/cost-of-goods.md)
 		'weight' => Weight of the product (numerical)
 		'length' => Length of product
 		'width'  => Width of product
@@ -124,6 +125,7 @@ $products['variants'][] = array(
 	'name'                  => Name of the variation
 	'barcode'               => EAN Code
 	'sku'                   => SKU Name
+	'cost'                  => Cost price (falls back to the parent cost)
 	'stock'                 => Stock
 	'categoryFields'        => [
 		[

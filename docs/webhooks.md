@@ -158,7 +158,7 @@ product format. This is what `PROD::sync_product_item()` reads:
 | `sku`          | string | **Required** for simple products. |
 | `barcode`      | string | EAN/GTIN. |
 | `price`        | number | Regular price (without tax unless the tax option says otherwise). |
-| `cost`         | number | Cost price. |
+| `cost`         | number | Cost price. Saved in [Cost of Goods](https://close.technology/likes/cost-of-goods/) when that plugin is active (see `cost-of-goods.md`). |
 | `stock`        | number | Stock quantity (used when stock import is enabled). |
 | `taxes`        | array\|string | Tax identifiers, e.g. `["s_iva_21"]`. |
 | `rates`        | array | Price rates: `[ { "id": "...", "subtotal": 10 } ]`. |

@@ -467,6 +467,7 @@ class PROD {
 		$settings_mergevars = get_option( 'connect_ecommerce_prod_mergevars' );
 		$message            = '';
 		$product            = null;
+		$cogs_variable      = false;
 		$item_sku           = ! empty( $item['sku'] ) ? $item['sku'] : '';
 		$tax_slug           = ! empty( $item['taxes'] ) ? ( is_array( $item['taxes'] ) ? reset( $item['taxes'] ) : $item['taxes'] ) : '';
 		$tax_class          = TAXES::get_tax_class_by_erp_id( $tax_slug );
@@ -662,6 +663,7 @@ class PROD {
 				$result_var    = self::sync_product_variable( $settings, $product, $item, $is_new_product, $rate_id );
 				$product_props = ! empty( $result_var['props'] ) ? $result_var['props'] : array();
 				$message      .= ! empty( $result_var['message'] ) ? $result_var['message'] : '';
+				$cogs_variable = ! empty( $result_var['cogs_updated'] );
 				break;
 			case 'pack':
 				self::sync_product_pack( $product, $item, $pack_items );
@@ -746,6 +748,11 @@ class PROD {
 			$product->update_meta_data( '_subscription_price', $subscription_price );
 		}
 
+		// Cost of Goods (only when the plugin is active and the ERP sends a cost).
+		if ( 'variable' !== $type ) {
+			self::set_cost_of_goods( $product, $item );
+		}
+
 		// Set properties and save.
 		$product->set_props( $product_props );
 		$product->save();
@@ -771,6 +778,10 @@ class PROD {
 			// manages its own stock (see above), so WooCommerce must derive
 			// its stock status from the variations instead.
 			\WC_Product_Variable::sync( $product_id );
+
+			if ( $cogs_variable ) {
+				self::update_variable_cost_of_goods( $product_id );
+			}
 		}
 
 		return array(
@@ -843,6 +854,7 @@ class PROD {
 		$is_virtual      = ( isset( $settings['virtual'] ) && 'yes' === $settings['virtual'] ) ? true : false;
 		$import_stock    = ! empty( $settings['stock'] ) ? $settings['stock'] : 'no';
 		$message         = '';
+		$cogs_updated    = false;
 
 		// Snapshot of variation IDs that existed before this sync — unlike
 		// $variations_item (consumed below as each variant is matched), this
@@ -1042,6 +1054,12 @@ class PROD {
 					$variation->update_meta_data( $key, $value );
 				}
 			}
+			// Cost of Goods: variant cost, falling back to the parent item cost.
+			$variant_cost_item = isset( $variant['cost'] ) && '' !== $variant['cost'] && null !== $variant['cost'] ? $variant : $item;
+			if ( self::set_cost_of_goods( $variation, $variant_cost_item ) ) {
+				$cogs_updated = true;
+			}
+
 			$variation->update_meta_data( '_connect_ecommerce_productid', $variant['id'] );
 			$variation->save();
 			$variation_id = empty( $variation_id ) ? $variation->get_id() : $variation_id; // prevents new variation id.
@@ -1092,9 +1110,10 @@ class PROD {
 		}
 
 		return array(
-			'status'  => 'ok',
-			'props'   => $product_props,
-			'message' => $message,
+			'status'       => 'ok',
+			'props'        => $product_props,
+			'message'      => $message,
+			'cogs_updated' => $cogs_updated,
 		);
 	}
 
@@ -1632,6 +1651,114 @@ class PROD {
 				TAX::assign_product_term( $product_id, $taxonomy['id'], $taxonomy['value'], $settings );
 			}
 		}
+	}
+
+	/**
+	 * Whether the WooCommerce Cost of Goods plugin is active.
+	 *
+	 * @return bool
+	 */
+	public static function is_cost_of_goods_active() {
+		/**
+		 * Filters whether the WooCommerce Cost of Goods plugin is considered active.
+		 *
+		 * @param bool $active True when the plugin is loaded.
+		 */
+		return (bool) apply_filters( 'conecom_cost_of_goods_active', class_exists( 'WC_COG' ) || function_exists( 'wc_cog' ) );
+	}
+
+	/**
+	 * Gets the cost of goods sent by the ERP for an item.
+	 *
+	 * Empty, non numeric, zero or negative values are treated as "no cost sent",
+	 * so the cost already saved in WooCommerce is never overwritten with a blank.
+	 *
+	 * @param array $item Item (product or variant) from the ERP.
+	 *
+	 * @return string|null Formatted cost, or null when the ERP sent no cost.
+	 */
+	public static function get_item_cost( $item ) {
+		$cost = isset( $item['cost'] ) ? $item['cost'] : null;
+
+		/**
+		 * Filters the cost of goods received from the ERP before it is saved.
+		 *
+		 * Return null to skip saving the cost for this item.
+		 *
+		 * @param mixed $cost Cost from the ERP.
+		 * @param array $item Item (product or variant) from the ERP.
+		 */
+		$cost = apply_filters( 'conecom_product_cost', $cost, $item );
+
+		if ( null === $cost || '' === $cost || ! is_numeric( $cost ) || (float) $cost <= 0 ) {
+			return null;
+		}
+
+		return wc_format_decimal( $cost );
+	}
+
+	/**
+	 * Saves the ERP cost in the WooCommerce Cost of Goods field of a simple product or variation.
+	 *
+	 * Does nothing when the plugin is not active or the ERP sent no cost. The caller saves the product.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 * @param array       $item    Item (product or variant) from the ERP.
+	 *
+	 * @return bool True when the cost was set.
+	 */
+	public static function set_cost_of_goods( $product, $item ) {
+		if ( ! self::is_cost_of_goods_active() || ! $product instanceof \WC_Product ) {
+			return false;
+		}
+
+		$cost = self::get_item_cost( $item );
+		if ( null === $cost ) {
+			return false;
+		}
+
+		$product->update_meta_data( '_wc_cog_cost', $cost );
+		if ( $product->is_type( 'variation' ) ) {
+			// Own cost from the ERP, not inherited from the parent default cost.
+			$product->update_meta_data( '_wc_cog_default_cost', 'no' );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Updates the min/max Cost of Goods meta of a variable product from its variations.
+	 *
+	 * Mirrors what the Cost of Goods plugin does when a variable product is saved in the admin.
+	 *
+	 * @param int $product_id Variable product ID.
+	 *
+	 * @return void
+	 */
+	private static function update_variable_cost_of_goods( $product_id ) {
+		$product = wc_get_product( $product_id );
+		if ( ! $product ) {
+			return;
+		}
+
+		$min_cost = '';
+		$max_cost = '';
+		foreach ( $product->get_children() as $child_id ) {
+			if ( 'publish' !== get_post_status( $child_id ) ) {
+				continue;
+			}
+			$child_cost = get_post_meta( $child_id, '_wc_cog_cost', true );
+			if ( '' === $child_cost || ! is_numeric( $child_cost ) ) {
+				continue;
+			}
+			$min_cost = '' === $min_cost ? (float) $child_cost : min( $min_cost, (float) $child_cost );
+			$max_cost = '' === $max_cost ? (float) $child_cost : max( $max_cost, (float) $child_cost );
+		}
+
+		$product->update_meta_data( '_wc_cog_cost', wc_format_decimal( $min_cost ) );
+		$product->update_meta_data( '_wc_cog_min_variation_cost', wc_format_decimal( $min_cost ) );
+		$product->update_meta_data( '_wc_cog_max_variation_cost', wc_format_decimal( $max_cost ) );
+		$product->save_meta_data();
 	}
 
 	/**
