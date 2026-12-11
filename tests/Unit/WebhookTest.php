@@ -154,7 +154,9 @@ class WebhookTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'Name', $item['name'] );
-		$this->assertSame( '<p>Text</p>alert(1)', $item['desc'] );
+		// Recent WordPress versions also drop the contents of <script>, older ones keep the text.
+		$this->assertStringStartsWith( '<p>Text</p>', $item['desc'] );
+		$this->assertStringNotContainsString( '<script', $item['desc'] );
 		$this->assertSame( 10.5, $item['price'] );
 		$this->assertNull( $item['sku'] );
 	}
