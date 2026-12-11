@@ -510,12 +510,20 @@ class VAT {
 			return;
 		}
 
-		update_post_meta( $order_id, '_vat_validation_result', $validation_result );
-		update_post_meta( $order_id, '_vat_number_validated', $validation_result['valid'] ? 'yes' : 'no' );
+		$order = wc_get_order( $order_id );
+		if ( ! $order ) {
+			return;
+		}
+
+		// Private meta (underscore prefix), HPOS compatible.
+		$order->update_meta_data( '_vat_validation_result', $validation_result );
+		$order->update_meta_data( '_vat_number_validated', ! empty( $validation_result['valid'] ) ? 'yes' : 'no' );
 
 		if ( isset( $validation_result['request_date'] ) ) {
-			update_post_meta( $order_id, '_vat_validation_date', $validation_result['request_date'] );
+			$order->update_meta_data( '_vat_validation_date', $validation_result['request_date'] );
 		}
+
+		$order->save_meta_data();
 	}
 
 	/**
@@ -529,7 +537,9 @@ class VAT {
 			return null;
 		}
 
-		return get_post_meta( $order_id, '_vat_validation_result', true );
+		$order = wc_get_order( $order_id );
+
+		return $order ? $order->get_meta( '_vat_validation_result', true ) : null;
 	}
 
 	/**

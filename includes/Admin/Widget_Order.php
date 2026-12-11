@@ -131,6 +131,8 @@ class Widget_Order {
 			$syncable    = array( $fallback_id => $this->options['name'] );
 		}
 
+		$this->show_vat_validation_status( $order );
+
 		// One widget block per connector with the "orders" workflow enabled, instead of a
 		// single block behind a connector picker, so each connector's own order number and
 		// send/update state are visible and actionable at the same time.
@@ -142,6 +144,65 @@ class Widget_Order {
 			$is_first = false;
 			$this->show_connector_order_block( $order, $order_id, $conn_id, $conn_label );
 		}
+	}
+
+	/**
+	 * Renders the VAT validation status saved at checkout.
+	 *
+	 * @param \WC_Order $order Order object.
+	 * @return void
+	 */
+	private function show_vat_validation_status( $order ) {
+		$validated = $order->get_meta( '_vat_number_validated', true );
+		if ( '' === $validated ) {
+			return;
+		}
+
+		$result  = $order->get_meta( '_vat_validation_result', true );
+		$result  = is_array( $result ) ? $result : array();
+		$is_ok   = 'yes' === $validated;
+		$date    = $order->get_meta( '_vat_validation_date', true );
+		$service = isset( $result['service_used'] ) ? strtoupper( $result['service_used'] ) : '';
+
+		// Heroicons mini (solid 20px): check-circle and x-circle.
+		$icon_ok  = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clip-rule="evenodd"/></svg>';
+		$icon_bad = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM8.28 7.22a.75.75 0 0 0-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 1 0 1.06 1.06L10 11.06l1.72 1.72a.75.75 0 1 0 1.06-1.06L11.06 10l1.72-1.72a.75.75 0 0 0-1.06-1.06L10 8.94 8.28 7.22Z" clip-rule="evenodd"/></svg>';
+
+		$color = $is_ok ? '#00a32a' : '#d63638';
+		$label = $is_ok ? __( 'Valid', 'woocommerce-es' ) : __( 'Not valid', 'woocommerce-es' );
+		$meta  = array_filter( array( $service, $date ) );
+
+		echo '<div style="margin-bottom:10px;">';
+		echo '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">';
+		echo '<strong>' . esc_html__( 'VAT validation', 'woocommerce-es' ) . '</strong>';
+		echo '<span style="display:inline-flex;align-items:center;gap:4px;color:' . esc_attr( $color ) . ';font-weight:600;">';
+		echo wp_kses(
+			$is_ok ? $icon_ok : $icon_bad,
+			array(
+				'svg'  => array(
+					'xmlns'       => true,
+					'viewbox'     => true,
+					'fill'        => true,
+					'width'       => true,
+					'height'      => true,
+					'aria-hidden' => true,
+				),
+				'path' => array(
+					'fill-rule' => true,
+					'd'         => true,
+					'clip-rule' => true,
+				),
+			)
+		);
+		echo esc_html( $label ) . '</span>';
+		if ( ! empty( $meta ) ) {
+			echo '<span style="color:#646970;font-size:12px;">' . esc_html( implode( ' · ', $meta ) ) . '</span>';
+		}
+		echo '</div>';
+		if ( ! $is_ok && ! empty( $result['message'] ) ) {
+			echo '<div style="color:#646970;font-size:12px;"><em>' . esc_html( $result['message'] ) . '</em></div>';
+		}
+		echo '</div><hr style="margin:10px 0;border:none;border-top:1px solid #dcdcde;" />';
 	}
 
 	/**
