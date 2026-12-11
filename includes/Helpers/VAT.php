@@ -12,6 +12,7 @@ namespace CLOSE\ConnectEcommerce\Helpers;
 
 defined( 'ABSPATH' ) || exit;
 
+use DragonBe\Vies\HeartBeat;
 use DragonBe\Vies\Vies;
 use DragonBe\Vies\ViesException;
 use DragonBe\Vies\ViesServiceException;
@@ -54,6 +55,9 @@ class VAT {
 			);
 		}
 
+		// A country can come with a VAT number that already starts with its prefix (ESA28015865 + ES).
+		list( $vat_number, $country_code ) = self::normalize_vat_and_country( $vat_number, $country_code );
+
 		// Try VIES first (official and free).
 		self::log_debug( 'Using VIES as primary validation service' );
 		$result = self::validate_with_vies( $vat_number, $country_code );
@@ -77,6 +81,62 @@ class VAT {
 		// Return VIES result (either successful or failed).
 		$result['service_used'] = 'vies';
 		return $result;
+	}
+
+	/**
+	 * Country prefixes VIES can validate: EU members (EL for Greece) plus XI (Northern Ireland).
+	 *
+	 * @return array
+	 */
+	public static function get_vies_prefixes() {
+		return array_merge( self::get_eu_countries(), array( 'XI' ) );
+	}
+
+	/**
+	 * Whether VIES can validate this VAT number, by its prefix or by the address country.
+	 *
+	 * @param string $vat_number   VAT number, with or without country prefix.
+	 * @param string $country_code Country code (2 letters) or empty.
+	 * @return bool
+	 */
+	public static function is_vies_supported( $vat_number, $country_code = '' ) {
+		list( , $country ) = self::normalize_vat_and_country( $vat_number, $country_code );
+		if ( '' === $country ) {
+			$country = self::extract_country_code( $vat_number );
+		}
+
+		return in_array( $country, self::get_vies_prefixes(), true );
+	}
+
+	/**
+	 * Removes the country prefix from the VAT number when the country is already known.
+	 *
+	 * VIES uses EL as the prefix for Greece, while the ISO country code is GR.
+	 *
+	 * @param string $vat_number   VAT number, with or without country prefix.
+	 * @param string $country_code Country code (2 letters) or empty.
+	 * @return array{0: string, 1: string} VAT number without prefix (when the country is known) and country.
+	 */
+	private static function normalize_vat_and_country( $vat_number, $country_code ) {
+		$country_code = strtoupper( trim( (string) $country_code ) );
+		if ( '' === $country_code ) {
+			return array( $vat_number, '' );
+		}
+
+		$vat_clean = self::clean_vat_number( $vat_number );
+		$prefix    = 'GR' === $country_code ? 'EL' : $country_code;
+
+		// A VIES prefix written in the number wins over the address country (e.g. DE VAT with a ES address).
+		$typed = substr( $vat_clean, 0, 2 );
+		if ( $typed !== $prefix && in_array( $typed, self::get_vies_prefixes(), true ) ) {
+			$prefix = $typed;
+		}
+
+		if ( 0 === strpos( $vat_clean, $prefix ) ) {
+			$vat_clean = substr( $vat_clean, strlen( $prefix ) );
+		}
+
+		return array( $vat_clean, $prefix );
 	}
 
 	/**
@@ -144,18 +204,21 @@ class VAT {
 			// Check if VIES library is available.
 			if ( ! class_exists( 'DragonBe\Vies\Vies' ) ) {
 				return array(
-					'valid'   => true,
+					'valid'      => true,
+					'unverified' => true,
 					'message' => __( 'VIES library not installed. Please run composer update.', 'woocommerce-es' ),
 					'cached'  => false,
 				);
 			}
 
 			$vies = new Vies();
+			$vies->setHeartBeat( new Vies_HeartBeat( Vies::VIES_DOMAIN, Vies::VIES_PORT, HeartBeat::DEFAULT_TIMEOUT, Vies::VIES_PATH ) );
 
 			// Check if VIES service is available.
 			if ( ! $vies->getHeartBeat()->isAlive() ) {
 				return array(
-					'valid'   => true,
+					'valid'      => true,
+					'unverified' => true,
 					'message' => __( 'VIES service is currently unavailable. VAT number accepted.', 'woocommerce-es' ),
 					'cached'  => false,
 				);
@@ -185,7 +248,8 @@ class VAT {
 			self::log_error( 'VIES Service Error: ' . $e->getMessage() );
 
 			return array(
-				'valid'   => true,
+				'valid'      => true,
+				'unverified' => true,
 				'message' => __( 'VIES service error. VAT number accepted.', 'woocommerce-es' ),
 				'error'   => $e->getMessage(),
 				'cached'  => false,
@@ -211,7 +275,8 @@ class VAT {
 			self::log_error( 'VAT Validation Error: ' . $e->getMessage() );
 
 			return array(
-				'valid'   => true,
+				'valid'      => true,
+				'unverified' => true,
 				'message' => __( 'Error validating VAT number. VAT number accepted.', 'woocommerce-es' ),
 				'error'   => $e->getMessage(),
 				'cached'  => false,
@@ -404,8 +469,8 @@ class VAT {
 		// Get first 2 characters.
 		$country_code = substr( $vat_number, 0, 2 );
 
-		// Check if it's a valid EU country code.
-		$eu_countries = self::get_eu_countries();
+		// Check if it is a country code VIES supports.
+		$eu_countries = self::get_vies_prefixes();
 
 		if ( in_array( $country_code, $eu_countries, true ) ) {
 			return $country_code;
@@ -472,7 +537,7 @@ class VAT {
 	 * @param string $message Error message.
 	 * @return void
 	 */
-	private static function log_error( $message ) {
+	public static function log_error( $message ) {
 		$settings  = get_option( 'connect_ecommerce' );
 		$connector = isset( $settings['connector'] ) ? $settings['connector'] : '';
 		if ( empty( $connector ) ) {
@@ -510,12 +575,26 @@ class VAT {
 			return;
 		}
 
-		update_post_meta( $order_id, '_vat_validation_result', $validation_result );
-		update_post_meta( $order_id, '_vat_number_validated', $validation_result['valid'] ? 'yes' : 'no' );
+		$order = wc_get_order( $order_id );
+		if ( ! $order ) {
+			return;
+		}
+
+		// Private meta (underscore prefix), HPOS compatible.
+		$order->update_meta_data( '_vat_validation_result', $validation_result );
+		if ( ! empty( $validation_result['unverified'] ) ) {
+			// Service unavailable: accepted but not really checked.
+			$validated = 'unverified';
+		} else {
+			$validated = ! empty( $validation_result['valid'] ) ? 'yes' : 'no';
+		}
+		$order->update_meta_data( '_vat_number_validated', $validated );
 
 		if ( isset( $validation_result['request_date'] ) ) {
-			update_post_meta( $order_id, '_vat_validation_date', $validation_result['request_date'] );
+			$order->update_meta_data( '_vat_validation_date', $validation_result['request_date'] );
 		}
+
+		$order->save_meta_data();
 	}
 
 	/**
@@ -529,7 +608,9 @@ class VAT {
 			return null;
 		}
 
-		return get_post_meta( $order_id, '_vat_validation_result', true );
+		$order = wc_get_order( $order_id );
+
+		return $order ? $order->get_meta( '_vat_validation_result', true ) : null;
 	}
 
 	/**
