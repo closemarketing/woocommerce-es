@@ -227,6 +227,9 @@ This plugin uses the VIES (VAT Information Exchange System) service provided by 
 
 == Changelog ==
 
+= next =
+* Added: Warning in the admin order screen and in the admin new-order email when the order's VAT/NIF number failed validation.
+
 = 3.5.1 =
 * Added: `connect_ecommerce_connector_subtabs` action so a connector can add its own subtab to its connector tab; the content is rendered on `connect_ecommerce_settings_tabs_content`.
 * Added: "Do not change (keep each existing product as it is)" option in the Allow backorders setting; the sync then leaves the backorders value of existing products untouched.
