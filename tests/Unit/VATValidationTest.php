@@ -474,4 +474,145 @@ class VATValidationTest extends WP_UnitTestCase {
 		$this->assertFalse( $result['valid'] );
 		$this->assertStringContainsString( 'fake VIES', $result['message'] );
 	}
+
+	/**
+	 * Runs a validation with a capturing filter and returns what VIES received.
+	 *
+	 * @param string $vat_number   VAT number.
+	 * @param string $country_code Country code.
+	 * @return array{country: string, vat: string}
+	 */
+	private function capture_vies_request( $vat_number, $country_code ) {
+		delete_option( 'connect_ecommerce_public' );
+		VAT::clear_cache();
+
+		$sent   = array();
+		$filter = function ( $pre, $country, $vat ) use ( &$sent ) {
+			$sent = array(
+				'country' => $country,
+				'vat'     => $vat,
+			);
+			return array( 'valid' => true );
+		};
+		add_filter( 'conecom_pre_vies_validation', $filter, 20, 3 );
+
+		VAT::validate_vat_number( $vat_number, $country_code );
+
+		remove_filter( 'conecom_pre_vies_validation', $filter, 20 );
+
+		return $sent;
+	}
+
+	/**
+	 * A number that already carries the country prefix is sent to VIES without it.
+	 */
+	public function test_prefix_is_stripped_when_country_is_given() {
+		$sent = $this->capture_vies_request( 'ESA28015865', 'ES' );
+
+		$this->assertSame( 'ES', $sent['country'] );
+		$this->assertSame( 'A28015865', $sent['vat'] );
+	}
+
+	/**
+	 * A number without prefix keeps working with the address country.
+	 */
+	public function test_number_without_prefix_uses_address_country() {
+		$sent = $this->capture_vies_request( 'A28015865', 'es' );
+
+		$this->assertSame( 'ES', $sent['country'] );
+		$this->assertSame( 'A28015865', $sent['vat'] );
+	}
+
+	/**
+	 * A VIES prefix typed in the number wins over the address country.
+	 */
+	public function test_typed_prefix_wins_over_address_country() {
+		$sent = $this->capture_vies_request( 'DE811128135', 'ES' );
+
+		$this->assertSame( 'DE', $sent['country'] );
+		$this->assertSame( '811128135', $sent['vat'] );
+	}
+
+	/**
+	 * Greece: the ISO code GR is sent to VIES as EL.
+	 */
+	public function test_greece_iso_code_maps_to_el() {
+		$sent = $this->capture_vies_request( '094259216', 'GR' );
+		$this->assertSame( 'EL', $sent['country'] );
+		$this->assertSame( '094259216', $sent['vat'] );
+
+		$sent = $this->capture_vies_request( 'EL094259216', 'GR' );
+		$this->assertSame( 'EL', $sent['country'] );
+		$this->assertSame( '094259216', $sent['vat'] );
+	}
+
+	/**
+	 * VIES prefixes are the EU members plus Northern Ireland.
+	 */
+	public function test_get_vies_prefixes_includes_northern_ireland() {
+		$prefixes = VAT::get_vies_prefixes();
+
+		$this->assertContains( 'XI', $prefixes );
+		$this->assertContains( 'EL', $prefixes );
+		$this->assertContains( 'ES', $prefixes );
+		$this->assertNotContains( 'CH', $prefixes );
+		$this->assertNotContains( 'GB', $prefixes );
+	}
+
+	/**
+	 * Only countries VIES knows are reported as supported.
+	 */
+	public function test_is_vies_supported() {
+		$this->assertTrue( VAT::is_vies_supported( 'ESA28015865', 'ES' ) );
+		$this->assertTrue( VAT::is_vies_supported( 'A28015865', 'ES' ) );
+		$this->assertTrue( VAT::is_vies_supported( 'NL820646660B01' ) );
+		$this->assertTrue( VAT::is_vies_supported( '094259216', 'GR' ) );
+		$this->assertTrue( VAT::is_vies_supported( 'XI123456789', 'GB' ) );
+		$this->assertTrue( VAT::is_vies_supported( 'DE811128135', 'ES' ) );
+
+		$this->assertFalse( VAT::is_vies_supported( 'CHE-123.456.789', 'CH' ) );
+		$this->assertFalse( VAT::is_vies_supported( '123456789', 'GB' ) );
+		$this->assertFalse( VAT::is_vies_supported( '123456789' ) );
+	}
+
+	/**
+	 * A fail-open result (service down) is stored as unverified, not as valid.
+	 */
+	public function test_save_unverified_vat_validation_result() {
+		$order = wc_create_order();
+
+		VAT::save_vat_validation_result(
+			$order->get_id(),
+			array(
+				'valid'      => true,
+				'unverified' => true,
+				'message'    => 'VIES service unavailable. VAT number accepted',
+			)
+		);
+
+		$order = wc_get_order( $order->get_id() );
+		$this->assertSame( 'unverified', $order->get_meta( '_vat_number_validated' ) );
+	}
+
+	/**
+	 * The result is stored in private order metas through the order object.
+	 */
+	public function test_save_vat_validation_result_uses_order_meta() {
+		$order = wc_create_order();
+
+		VAT::save_vat_validation_result(
+			$order->get_id(),
+			array(
+				'valid'        => true,
+				'request_date' => '2025-10-28',
+				'message'      => 'VAT number is valid',
+			)
+		);
+
+		$order = wc_get_order( $order->get_id() );
+		$this->assertSame( 'yes', $order->get_meta( '_vat_number_validated' ) );
+		$this->assertSame( '2025-10-28', $order->get_meta( '_vat_validation_date' ) );
+		$this->assertIsArray( $order->get_meta( '_vat_validation_result' ) );
+		$this->assertSame( $order->get_meta( '_vat_validation_result' ), VAT::get_vat_validation_result( $order->get_id() ) );
+	}
 }
