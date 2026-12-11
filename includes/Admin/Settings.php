@@ -1270,6 +1270,15 @@ class Settings {
 					'connect_ecommerce_admin',
 					'connect_woocommerce_setting_section_orders'
 				);
+
+				add_settings_field(
+					'wcpimh_shipping_zero_tax',
+					__( 'Send 0% tax on shipping lines without tax?', 'woocommerce-es' ),
+					array( $this, 'shipping_zero_tax_callback' ),
+					'connect_ecommerce_admin',
+					'connect_woocommerce_setting_section_orders',
+					$short_field
+				);
 			}
 
 			if ( ! empty( $this->options['order_tags'] ) ) {
@@ -2723,6 +2732,22 @@ class Settings {
 	}
 
 	/**
+	 * Send the ERP 0% tax on shipping lines that have no tax.
+	 *
+	 * @return void
+	 */
+	public function shipping_zero_tax_callback() {
+		$value = isset( $this->settings['shipping_zero_tax'] ) ? $this->settings['shipping_zero_tax'] : 'no';
+		?>
+		<select name="connect_ecommerce[<?php echo esc_attr( $this->connector ); ?>][shipping_zero_tax]" id="wcpimh_shipping_zero_tax">
+			<option value="no" <?php selected( $value, 'no' ); ?>><?php esc_html_e( 'No', 'woocommerce-es' ); ?></option>
+			<option value="yes" <?php selected( $value, 'yes' ); ?>><?php esc_html_e( 'Yes', 'woocommerce-es' ); ?></option>
+		</select>
+		<p class="description"><?php esc_html_e( 'When a shipping line has no tax, no tax is sent and the ERP may apply its default one. Enable it to send the ERP 0% tax instead. It uses the "ERP Tax Type" of a 0% WooCommerce tax rate (WooCommerce > Settings > Tax), so one 0% rate must be linked.', 'woocommerce-es' ); ?></p>
+		<?php
+	}
+
+	/**
 	 * Item meta keys excluded from the line description.
 	 *
 	 * @return void
@@ -3881,6 +3906,7 @@ class Settings {
 			'order_sync_from_date' => '',
 			'item_meta_desc'       => 'no',
 			'item_meta_exclude'    => 'Pdf, Price',
+			'shipping_zero_tax'    => 'no',
 			'design_id'            => '',
 			'sync'                 => 'no',
 			'sync_num'             => 5,
