@@ -72,6 +72,7 @@ Perfect for businesses selling across Europe, B2B e-commerce operations, and any
 - You can now use AI to generate product marketing descriptions based on information from your ERP/CRM.
 - There's no need for additional plugins to request VAT numbers from companies — this plugin has it covered.
 - This plugin is fully GDPR compliant. The synchronization between WooCommerce and your ERP/CRM is established through a direct connection, without intermediaries or third-party storage of personal data. This ensures maximum security and transparency, keeping customer information under your full control.
+- Supports [Cost of Goods for WooCommerce](https://close.technology/likes/cost-of-goods/): when the plugin is active, the cost price from your ERP is saved in each product and variation so profit reports use it automatically.
 - This plugin also includes specific adjustments to comply with Verifactu regulations. Order and invoice data are processed and structured to meet the official requirements, ensuring your business adheres to current legal standards.
 
 
@@ -226,6 +227,9 @@ The core connector also integrates with Brevo, an email marketing and marketing 
 This plugin uses the VIES (VAT Information Exchange System) service provided by the European Commission to validate EU VAT numbers. The VIES service is accessed through the dragonbe/vies PHP library. When a customer enters a VAT number during checkout, the plugin communicates with the VIES web service to verify the number's validity. This is an official EU service and does not store personal data. [VIES Information](https://ec.europa.eu/taxation_customs/vies/)
 
 == Changelog ==
+
+= next =
+* Added: Support for [Cost of Goods for WooCommerce](https://close.technology/likes/cost-of-goods/). When the plugin is active and the ERP sends a cost, the product sync saves it in the cost field of simple products, packs and variations (and the min/max cost of variable products). Nothing changes when the plugin is not active or no cost is sent. New `conecom_product_cost` and `conecom_cost_of_goods_active` filters.
 
 = 3.5.1 =
 * Added: `connect_ecommerce_connector_subtabs` action so a connector can add its own subtab to its connector tab; the content is rendered on `connect_ecommerce_settings_tabs_content`.
