@@ -2883,7 +2883,14 @@ class Settings {
 			$can_sync = 'ok' === ( $login_api['status'] ?? '' ) ? true : false;
 
 			if ( $can_sync ) {
+				if ( ! empty( $login_api['version'] ) ) {
+					// translators: %s: API version, e.g. v2.
+					$message .= ' (' . sprintf( __( 'API %s', 'woocommerce-es' ), $login_api['version'] ) . ')';
+				}
 				echo '<span style="color: green; font-weight: bold;">✓ ' . esc_html( $message ) . '</span>';
+				if ( ! empty( $login_api['notice'] ) ) {
+					echo '<p class="description" style="color: #b26200;">⚠ ' . esc_html( $login_api['notice'] ) . '</p>';
+				}
 			} else {
 				$message = $login_api['message'] ?? __( 'Connection failed. Please check your credentials.', 'woocommerce-es' );
 				echo '<span style="color: red; font-weight: bold;">✗ ' . esc_html( $message ) . '</span>';
