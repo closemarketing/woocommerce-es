@@ -5,8 +5,8 @@ Donate link: https://close.marketing/go/donate/
 Requires at least: 5.0
 Requires PHP: 7.4
 Tested up to: 7.1
-Stable tag: 3.5.0
-Version: 3.5.0
+Stable tag: 3.5.3-beta.1
+Version: 3.5.3-beta.1
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -228,6 +228,8 @@ This plugin uses the VIES (VAT Information Exchange System) service provided by 
 == Changelog ==
 
 = next =
+* Added: VAT validation status (valid, invalid or unverified) in the order metabox, saved in a way compatible with HPOS, and live VAT validation on the admin order screen when the VAT number or the country changes.
+* Fixed: VIES checks now work for any EU country, and a temporary VIES failure no longer overwrites a previous valid or invalid result for the same VAT number when the order is saved in the admin.
 * Added: "Add order item meta to the line description" setting. Custom data saved on each order line (product configurators, personalisation fields) is sent to the ERP in the line description as "Key: Value" lines, with an option to exclude keys. New `conecom_order_item_description` filter to customise the line description.
 * Fixed: VAT number not shown on the admin order screen and in order emails for orders migrated from other VAT plugins. All VAT displays now use the same fallback as the ERP sync, which also reads the legacy WooCommerce EU VAT Number key `_vat_number`. New `conecom_vat_field_slugs` filter to add custom meta keys.
 

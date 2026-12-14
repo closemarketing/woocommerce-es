@@ -17,6 +17,7 @@ use CLOSE\ConnectEcommerce\Admin\Settings_Payment_Methods;
 use CLOSE\ConnectEcommerce\Admin\Setup_Wizard;
 use CLOSE\ConnectEcommerce\Admin\Import_Products;
 use CLOSE\ConnectEcommerce\Admin\Widget_Order;
+use CLOSE\ConnectEcommerce\Admin\Order_VAT_Validation;
 use CLOSE\ConnectEcommerce\Admin\Widget_Product;
 use CLOSE\ConnectEcommerce\Admin\Orders;
 use CLOSE\ConnectEcommerce\Admin\Notices;
@@ -62,6 +63,7 @@ class Base {
 			new Import_Products( $connector, $connectors_data );
 			new Widget_Product( $connector, $connectors_data );
 			new Widget_Order( $connector, $connectors_data );
+			new Order_VAT_Validation();
 			new Notices();
 			new Taxes_Rates( $connector );
 			new Taxes_Types_ERP( $connector );
