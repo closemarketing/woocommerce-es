@@ -147,7 +147,32 @@ class Order_VAT_Validation {
 		}
 
 		$validation_result = VAT::validate_vat_number( $vat_number, $country_code );
+
+		// VIES can fail for a moment (rate limit, member state down). Do not replace a definitive
+		// result of the same VAT number with "unverified": the order would lose its status on save.
+		if ( ! empty( $validation_result['unverified'] ) ) {
+			$previous = $order->get_meta( '_vat_validation_result', true );
+			$status   = $order->get_meta( '_vat_number_validated', true );
+			if ( is_array( $previous ) && in_array( $status, array( 'yes', 'no' ), true ) && $this->is_same_vat_number( $previous, $vat_number ) ) {
+				return;
+			}
+		}
+
 		VAT::save_vat_validation_result( $order_id, $validation_result );
+	}
+
+	/**
+	 * Whether a stored validation result belongs to the given VAT number.
+	 *
+	 * @param array  $result     Stored validation result.
+	 * @param string $vat_number VAT number as written in the order, with or without country prefix.
+	 * @return bool
+	 */
+	private function is_same_vat_number( $result, $vat_number ) {
+		$stored = VAT::clean_vat_number( ( $result['country_code'] ?? '' ) . ( $result['vat_number'] ?? '' ) );
+		$typed  = VAT::clean_vat_number( $vat_number );
+
+		return '' !== $stored && ( $stored === $typed || substr( $stored, 2 ) === $typed );
 	}
 
 	/**
