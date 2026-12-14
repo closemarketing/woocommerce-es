@@ -93,28 +93,45 @@
 			} );
 	}
 
+	/**
+	 * Calls back when the country select changes its value.
+	 *
+	 * The country select uses selectWoo, which only triggers jQuery events, so a native
+	 * change listener is not enough. Watching the DOM it renders next to the select covers it.
+	 */
+	function onCountryChange( countryEl, callback ) {
+		var last = countryEl.value;
+		var check = function () {
+			if ( countryEl.value !== last ) {
+				last = countryEl.value;
+				callback();
+			}
+		};
+
+		countryEl.addEventListener( 'change', check );
+		new MutationObserver( check ).observe( countryEl.parentNode, { childList: true, subtree: true, characterData: true } );
+	}
+
 	GROUPS.forEach( function ( group ) {
-		var input = document.querySelector( 'input[id$="' + group.suffix + '"]' );
-		if ( ! input ) {
+		// Classic and Blocks VAT fields can be displayed together, so bind every match.
+		var inputs = document.querySelectorAll( 'input[id$="' + group.suffix + '"]' );
+		if ( ! inputs.length ) {
 			return;
 		}
 		var countryEl = document.getElementById( group.country );
-		var run = function () { validate( input, countryEl ); };
 
-		// The change event fires when leaving the field after editing it.
-		input.addEventListener( 'change', run );
-		if ( countryEl ) {
-			var onCountry = function () {
-				if ( input.value.trim() ) {
-					run();
-				}
-			};
-			// The country select uses selectWoo, which triggers jQuery events.
-			if ( window.jQuery ) {
-				window.jQuery( countryEl ).on( 'change', onCountry );
-			} else {
-				countryEl.addEventListener( 'change', onCountry );
+		Array.prototype.forEach.call( inputs, function ( input ) {
+			var run = function () { validate( input, countryEl ); };
+
+			// The change event fires when leaving the field after editing it.
+			input.addEventListener( 'change', run );
+			if ( countryEl ) {
+				onCountryChange( countryEl, function () {
+					if ( input.value.trim() ) {
+						run();
+					}
+				} );
 			}
-		}
+		} );
 	} );
 }() );
