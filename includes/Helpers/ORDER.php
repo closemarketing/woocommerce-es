@@ -545,6 +545,14 @@ class ORDER {
 					self::get_taxes( $shipping_item, $tax )
 				);
 
+				// Opt-in: shipping without tax is sent with the ERP 0% tax instead of no tax.
+				if ( empty( $shipping_data['taxes'] ) && empty( $shipping_data['tax'] ) && isset( $settings['shipping_zero_tax'] ) && 'yes' === $settings['shipping_zero_tax'] ) {
+					$zero_tax = TAXES::get_zero_rate_erp_type();
+					if ( '' !== $zero_tax ) {
+						$shipping_data['taxes'] = array( $zero_tax );
+					}
+				}
+
 				$fields_items[] = $shipping_data;
 			}
 		}

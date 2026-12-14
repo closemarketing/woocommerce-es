@@ -109,6 +109,21 @@ class TAXES {
 	}
 
 	/**
+	 * Get the ERP tax type linked to a 0% WooCommerce tax rate.
+	 *
+	 * @return string ERP tax type, or empty string when no 0% rate is linked.
+	 */
+	public static function get_zero_rate_erp_type() {
+		foreach ( self::get_tax_types_map() as $tax_rate_id => $erp_tax_type ) {
+			$rate = \WC_Tax::_get_tax_rate( $tax_rate_id );
+			if ( is_array( $rate ) && 0.0 === (float) $rate['tax_rate'] ) {
+				return trim( $erp_tax_type );
+			}
+		}
+		return '';
+	}
+
+	/**
 	 * Ensure ERP tax type column exists in WooCommerce tax rates table.
 	 *
 	 * @return void
