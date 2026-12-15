@@ -65,6 +65,8 @@ class Settings_Payment_Methods {
 		$this->connector_slug    = $connector_slug;
 		$this->connector_options = $connector_options;
 		$this->connector_type    = $connector_type;
+
+		add_action( 'admin_post_connect_ecommerce_save_payment_methods', array( $this, 'handle_form_submission' ) );
 	}
 
 	/**
@@ -351,15 +353,21 @@ class Settings_Payment_Methods {
 
 		update_option( $this->option_name, $existing );
 
-		$redirect_url = add_query_arg(
-			array(
-				'page'       => 'connect_ecommerce',
-				'tab'        => 'settings',
-				'subtab'     => 'payment_methods',
-				'pm_updated' => '1',
-			),
-			admin_url( 'admin.php' )
-		);
+		// Go back to the page the form was sent from, so the connector tab is kept.
+		$referer = wp_get_referer();
+		if ( $referer ) {
+			$redirect_url = add_query_arg( 'pm_updated', '1', remove_query_arg( 'pm_updated', $referer ) );
+		} else {
+			$redirect_url = add_query_arg(
+				array(
+					'page'       => 'connect_ecommerce',
+					'tab'        => '' !== $connector ? 'connector_' . $connector : 'settings',
+					'subtab'     => 'payment_methods',
+					'pm_updated' => '1',
+				),
+				admin_url( 'admin.php' )
+			);
+		}
 
 		wp_safe_redirect( $redirect_url );
 		exit;
