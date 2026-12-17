@@ -27,6 +27,9 @@ class Order_VAT_Validation {
 		// Runs after WooCommerce has saved the order fields (priority 40).
 		add_action( 'woocommerce_process_shop_order_meta', array( $this, 'validate_order_vat' ), 60 );
 
+		// Makes "Recalculate" in the order items respect the intra-community VAT exemption.
+		add_filter( 'woocommerce_order_is_vat_exempt', array( $this, 'maybe_exempt_order_vat' ), 10, 2 );
+
 		// Instant feedback while editing the order.
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_scripts' ) );
 		add_action( 'wp_ajax_conecom_admin_validate_vat', array( $this, 'ajax_validate_vat' ) );
@@ -159,6 +162,31 @@ class Order_VAT_Validation {
 		}
 
 		VAT::save_vat_validation_result( $order_id, $validation_result );
+	}
+
+	/**
+	 * Applies the B2B intra-community VAT exemption to orders created in the admin.
+	 *
+	 * WooCommerce only stores the "is_vat_exempt" meta when the order comes from the checkout.
+	 * Orders created or edited by hand have no value, so "Recalculate" always charged VAT. Only
+	 * orders without that meta are touched: checkout orders and manual overrides keep their value.
+	 *
+	 * @param bool                      $is_vat_exempt Whether WooCommerce considers the order exempt.
+	 * @param \WC_Abstract_Order|mixed $order         Order instance.
+	 * @return bool
+	 */
+	public function maybe_exempt_order_vat( $is_vat_exempt, $order ) {
+		if ( $is_vat_exempt || ! $order instanceof \WC_Order || '' !== (string) $order->get_meta( 'is_vat_exempt', true ) ) {
+			return $is_vat_exempt;
+		}
+
+		if ( 'yes' !== $order->get_meta( '_vat_number_validated', true ) ) {
+			return $is_vat_exempt;
+		}
+
+		$resolved = $this->resolve_vat_and_country( $order );
+
+		return VAT::should_apply_vat_exemption( $resolved['country'], $resolved['vat'], true );
 	}
 
 	/**
