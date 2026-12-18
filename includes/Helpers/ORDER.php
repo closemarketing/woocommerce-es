@@ -305,6 +305,9 @@ class ORDER {
 		// Treasury.
 		$order_data = array_merge( $order_data, PAYMENTS::get_equivalent_treasury( $order, $settings ) );
 
+		// Invoice payment terms (paymentDays, dueDate) for connectors that support due dates.
+		$order_data = array_merge( $order_data, INVOICE_PAYMENT::get_order_sync_data( $order ) );
+
 		$result_items        = self::review_items( $order, $option_prefix );
 		$order_data['items'] = $result_items['items'];
 
@@ -322,7 +325,14 @@ class ORDER {
 			);
 		}
 
-		return $order_data;
+		/**
+		 * Filters the order data sent to the connector.
+		 *
+		 * @param array     $order_data Order data.
+		 * @param \WC_Order $order      Order.
+		 * @param object    $settings   Connector settings.
+		 */
+		return apply_filters( 'conecom_order_data', $order_data, $order, $settings );
 	}
 
 	/**

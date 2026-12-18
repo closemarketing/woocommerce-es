@@ -113,6 +113,9 @@ function conecom_get_options() {
 	);
 }
 
+// Invoice payment gateway: registered early so WooCommerce Blocks can pick it up.
+CLOSE\ConnectEcommerce\Payments\Invoice_Payment_Module::init();
+
 add_action( 'init', 'conecom_loads' );
 /**
  * Connect WooCommerce loads.

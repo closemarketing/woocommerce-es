@@ -576,6 +576,7 @@ class Settings {
 					<ul class="subsubsub">
 						<li><a href="?page=connect_ecommerce&tab=general&subtab=connectors" class="<?php echo 'connectors' === $active_subtab ? 'current' : ''; ?>"><?php esc_html_e( 'Connectors', 'woocommerce-es' ); ?></a></li>
 						<li><a href="?page=connect_ecommerce&tab=general&subtab=vat_compliance" class="<?php echo 'vat_compliance' === $active_subtab ? 'current' : ''; ?>"><?php esc_html_e( 'EU VAT compliance', 'woocommerce-es' ); ?></a></li>
+						<li><a href="?page=connect_ecommerce&tab=general&subtab=invoice_payment" class="<?php echo 'invoice_payment' === $active_subtab ? 'current' : ''; ?>"><?php esc_html_e( 'Invoice payment', 'woocommerce-es' ); ?></a></li>
 						<?php
 						if ( ! $this->is_disabled_ai && $this->is_connector_active() ) {
 							?>
@@ -707,6 +708,10 @@ class Settings {
 							?>
 						</form>
 						<?php
+					}
+
+					if ( 'invoice_payment' === $active_subtab ) {
+						Settings_Invoice_Payment::render_page();
 					}
 
 					if ( 'ai_products' === $active_subtab ) {

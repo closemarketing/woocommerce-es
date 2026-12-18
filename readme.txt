@@ -227,6 +227,10 @@ This plugin uses the VIES (VAT Information Exchange System) service provided by 
 
 == Changelog ==
 
+= next =
+* Added: Invoice payment gateway. Customers can pay by invoice with payment terms set globally, per product category or per product, limited by user role; the order stores the payment days and due date and sends `paymentDays` and `dueDate` to the connector.
+* Added: `conecom_order_data` filter to change the order data sent to the connector.
+
 = 3.5.1 =
 * Added: `connect_ecommerce_connector_subtabs` action so a connector can add its own subtab to its connector tab; the content is rendered on `connect_ecommerce_settings_tabs_content`.
 * Added: "Do not change (keep each existing product as it is)" option in the Allow backorders setting; the sync then leaves the backorders value of existing products untouched.

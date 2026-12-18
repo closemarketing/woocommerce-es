@@ -14,6 +14,8 @@ defined( 'ABSPATH' ) || exit;
 
 use CLOSE\ConnectEcommerce\Admin\Settings;
 use CLOSE\ConnectEcommerce\Admin\Settings_Payment_Methods;
+use CLOSE\ConnectEcommerce\Admin\Settings_Invoice_Payment;
+use CLOSE\ConnectEcommerce\Admin\Invoice_Payment_Fields;
 use CLOSE\ConnectEcommerce\Admin\Setup_Wizard;
 use CLOSE\ConnectEcommerce\Admin\Import_Products;
 use CLOSE\ConnectEcommerce\Admin\Widget_Order;
@@ -63,6 +65,8 @@ class Base {
 			// Register the form handler on every admin request, including admin-post.php.
 			new Settings_Payment_Methods();
 			new Settings( $connectors_data );
+			new Settings_Invoice_Payment();
+			new Invoice_Payment_Fields();
 			new Setup_Wizard( $options );
 			new Import_Products( $connector, $connectors_data );
 			new Widget_Product( $connector, $connectors_data );
