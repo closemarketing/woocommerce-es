@@ -105,11 +105,14 @@ abstract class CONECOM_Abstract_Connector_API {
 	/**
 	 * Creates an order in the remote API.
 	 *
+	 * When an update fails but the document still exists, return its ID in document_id with the
+	 * error: otherwise the next sync creates a new document.
+	 *
 	 * @param array       $order      Normalized WooCommerce order data.
 	 * @param string|int  $doc_id     Remote document ID.
 	 * @param string|int  $invoice_id Existing remote invoice ID.
 	 * @param bool|string $force      Whether to force a resend.
-	 * @return array{status: 'ok', message: string, document_id: string|int, invoice_id?: string|int}|array{status: 'error', message: string} Example: array( 'status' => 'ok', 'message' => 'Order sent.', 'document_id' => '123' ).
+	 * @return array{status: 'ok', message: string, document_id: string|int, invoice_id?: string|int}|array{status: 'error', message: string, document_id?: string|int} Example: array( 'status' => 'ok', 'message' => 'Order sent.', 'document_id' => '123' ).
 	 */
 	public function create_order( $order, $doc_id = '', $invoice_id = '', $force = false ) {
 		unset( $order, $doc_id, $invoice_id, $force );

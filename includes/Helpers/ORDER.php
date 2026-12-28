@@ -110,8 +110,11 @@ class ORDER {
 				$invoice_id = $order->get_meta( $meta_key_order );
 				$result     = $api_erp->create_order( $order_data, $doc_id, $invoice_id, $force );
 
-				$is_error   = 'error' === ( $result['status'] ?? 'error' );
-				$doc_id     = $is_error ? '' : ( $result['document_id'] ?? '' );
+				$is_error = 'error' === ( $result['status'] ?? 'error' );
+				// A failed update keeps the document only when the connector confirms it by returning
+				// the same ID. Without it, the next sync creates a new document.
+				$keeps_doc  = ! empty( $doc_id ) && (string) ( $result['document_id'] ?? '' ) === (string) $doc_id;
+				$doc_id     = $is_error && ! $keeps_doc ? '' : ( $result['document_id'] ?? '' );
 				$invoice_id = isset( $result['invoice_id'] ) ? $result['invoice_id'] : $invoice_id;
 				$order->update_meta_data( $meta_key_order, $invoice_id );
 				$order->update_meta_data( '_' . $meta_prefix . '_doc_id', $doc_id );

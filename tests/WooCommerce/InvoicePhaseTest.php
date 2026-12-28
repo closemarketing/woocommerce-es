@@ -208,6 +208,28 @@ class InvoicePhaseTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A failed update keeps the document only when the connector returns the same ID.
+	 */
+	public function test_failed_update_keeps_document_confirmed_by_the_connector() {
+		$api = new Conecom_Test_Phase_Connector();
+		foreach ( array( 'doc1' => 'doc1', 'other' => '', '' => '' ) as $returned => $expected ) {
+			$order = $this->make_order();
+			$order->update_meta_data( '_test_doc_id', 'doc1' );
+			$order->save();
+			$api->create_result = array( 'status' => 'error', 'message' => 'rejected', 'document_id' => $returned );
+
+			$this->run_sync( $api, $order, 'draft' );
+			$this->assertSame( $expected, wc_get_order( $order->get_id() )->get_meta( '_test_doc_id' ) );
+		}
+
+		// A failed creation never links a document.
+		$order              = $this->make_order();
+		$api->create_result = array( 'status' => 'error', 'message' => 'rejected', 'document_id' => 'doc1' );
+		$this->run_sync( $api, $order, 'draft' );
+		$this->assertSame( '', wc_get_order( $order->get_id() )->get_meta( '_test_doc_id' ) );
+	}
+
+	/**
 	 * Phase 1 sends nothing to the customer from the connector.
 	 */
 	public function test_draft_phase_does_not_send() {
