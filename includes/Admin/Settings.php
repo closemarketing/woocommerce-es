@@ -576,6 +576,7 @@ class Settings {
 							<?php
 						}
 						?>
+						<li><a href="?page=connect_ecommerce&tab=general&subtab=invoice_payment" class="<?php echo 'invoice_payment' === $active_subtab ? 'current' : ''; ?>"><?php esc_html_e( 'Invoice payment', 'woocommerce-es' ); ?></a></li>
 					</ul>
 					<br class="clear">
 					<?php
@@ -695,6 +696,10 @@ class Settings {
 							?>
 						</form>
 						<?php
+					}
+
+					if ( 'invoice_payment' === $active_subtab ) {
+						Settings_Invoice_Payment::render_page();
 					}
 
 					if ( 'ai_products' === $active_subtab ) {
