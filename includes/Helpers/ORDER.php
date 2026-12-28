@@ -397,6 +397,9 @@ class ORDER {
 		// Treasury.
 		$order_data = array_merge( $order_data, PAYMENTS::get_equivalent_treasury( $order, $settings ) );
 
+		// Invoice payment terms.
+		$order_data = INVOICE_PAYMENT::add_order_sync_data( $order_data, $order );
+
 		$result_items        = self::review_items( $order, $option_prefix, $settings );
 		$order_data['items'] = $result_items['items'];
 
