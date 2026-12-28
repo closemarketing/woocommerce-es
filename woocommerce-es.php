@@ -115,6 +115,9 @@ function conecom_get_options() {
 	);
 }
 
+// Hooked on load because WooCommerce Blocks registers payment methods before init.
+CLOSE\ConnectEcommerce\Payments\Invoice_Payment_Module::init();
+
 add_action( 'init', 'conecom_loads' );
 /**
  * Connect WooCommerce loads.
