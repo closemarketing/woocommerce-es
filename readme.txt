@@ -228,10 +228,12 @@ This plugin uses the VIES (VAT Information Exchange System) service provided by 
 == Changelog ==
 
 = next =
+* Added: Invoice payment gateway. Customers can pay by invoice with payment terms set globally, per product category or per product, and limited by user role. The order is sent to the ERP unpaid and with its due date (`paymentDays` and `dueDate` in the order data). Disabled by default; see Settings > Invoice payment.
 * Added: VAT validation status (valid, invalid or unverified) in the order metabox, saved in a way compatible with HPOS, and live VAT validation on the admin order screen when the VAT number or the country changes.
 * Fixed: VIES checks now work for any EU country, and a temporary VIES failure no longer overwrites a previous valid or invalid result for the same VAT number when the order is saved in the admin.
 * Added: "Add order item meta to the line description" setting. Custom data saved on each order line (product configurators, personalisation fields) is sent to the ERP in the line description as "Key: Value" lines, with an option to exclude keys. New `conecom_order_item_description` filter to customise the line description.
 * Fixed: VAT number not shown on the admin order screen and in order emails for orders migrated from other VAT plugins. All VAT displays now use the same fallback as the ERP sync, which also reads the legacy WooCommerce EU VAT Number key `_vat_number`. New `conecom_vat_field_slugs` filter to add custom meta keys.
+* Fixed: A failed document update no longer unlinks the order from its ERP document when the connector reports that it still exists, which created a duplicate on the next sync.
 
 = 3.5.0 =
 * Added: Multiple connectors. Configure several ERPs/CRMs on the same store (even the same ERP twice), each with its own credentials, settings and product/order workflows; order status and metadata are kept isolated per connector.
