@@ -359,7 +359,7 @@ class ORDER {
 			'datestart'              => strtotime( $order->get_date_created() ),
 			'notes'                  => $order->get_customer_note(),
 			'saleschannel'           => null,
-			'currency'               => get_woocommerce_currency(),
+			'currency'               => $order->get_currency(),
 			'language'               => $doclang,
 			'items'                  => array(),
 			'approveDoc'             => false,
@@ -779,6 +779,7 @@ class ORDER {
 			'woocommerceReference' => $prefix . $order_label_id . '-R' . $refund_label_id,
 			'date'                 => strtotime( $refund->get_date_created()->date( 'Y-m-d H:i:s' ) ),
 			'notes'                => $notes,
+			'currency'             => $order->get_currency(),
 			'approveDoc'           => false,
 		);
 
