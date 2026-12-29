@@ -228,6 +228,7 @@ This plugin uses the VIES (VAT Information Exchange System) service provided by 
 == Changelog ==
 
 = next =
+* Fixed: Orders and refunds are sent to the ERP in the currency of the order. The shop currency was sent instead, so orders in other currencies were created with the right amount but the wrong currency.
 * Added: VAT validation status (valid, invalid or unverified) in the order metabox, saved in a way compatible with HPOS, and live VAT validation on the admin order screen when the VAT number or the country changes.
 * Fixed: VIES checks now work for any EU country, and a temporary VIES failure no longer overwrites a previous valid or invalid result for the same VAT number when the order is saved in the admin.
 * Added: "Add order item meta to the line description" setting. Custom data saved on each order line (product configurators, personalisation fields) is sent to the ERP in the line description as "Key: Value" lines, with an option to exclude keys. New `conecom_order_item_description` filter to customise the line description.

@@ -153,6 +153,46 @@ class CreateOrderTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Order synced correctly', $notes[0]->content );
 	}
 
+	/**
+	 * The ERP receives the currency of the order, not the one of the shop, in orders and
+	 * refunds. Multi-currency plugins do not change the shop currency in background syncs.
+	 *
+	 * @return void
+	 */
+	public function test_order_and_refund_use_order_currency() {
+		update_option( 'woocommerce_currency', 'EUR' );
+
+		foreach ( array( 'USD', 'GBP', 'EUR' ) as $currency ) {
+			$item = new WC_Order_Item_Product();
+			$item->set_name( 'Product' );
+			$item->set_quantity( 1 );
+			$item->set_subtotal( 174 );
+			$item->set_total( 174 );
+
+			$order = wc_create_order();
+			$order->set_currency( $currency );
+			$order->update_meta_data( '_billing_vat', '12345678Z' );
+			$order->add_item( $item );
+			$order->calculate_totals( false );
+			$order->save();
+
+			// Read it again, as background syncs do.
+			$order_data = ORDER::generate_order_data( $this->settings, wc_get_order( $order->get_id() ), 'conecom-test' );
+			$this->assertSame( $currency, $order_data['currency'] );
+			$this->assertEquals( 174, $order_data['total'] );
+
+			$refund = wc_create_refund(
+				array(
+					'order_id' => $order->get_id(),
+					'amount'   => 10,
+				)
+			);
+			$this->assertNotWPError( $refund );
+			$refund_data = ORDER::generate_order_refund_data( $this->settings, $refund->get_id(), array( 'line_items' => array() ) );
+			$this->assertSame( $currency, $refund_data['refund_data']['currency'] );
+		}
+	}
+
 	public function test_create_order_company_without_errors() {
 		$order = new WC_Order();
 		$client_data = [
