@@ -56,6 +56,7 @@ class Settings_Invoice_Payment {
 				'fields'      => array(
 					'allow_all'    => __( 'Allow on all products', 'woocommerce-es' ),
 					'default_days' => __( 'Default payment days', 'woocommerce-es' ),
+					'due_from'     => __( 'Count payment days from', 'woocommerce-es' ),
 					'help'         => __( 'How it is resolved', 'woocommerce-es' ),
 				),
 			),
@@ -237,6 +238,22 @@ class Settings_Invoice_Payment {
 		<?php
 		esc_html_e( 'days', 'woocommerce-es' );
 		$this->print_help( __( 'Used when a product or category allows invoice payment but leaves days empty.', 'woocommerce-es' ) );
+	}
+
+	/**
+	 * Start date field.
+	 *
+	 * @return void
+	 */
+	public function render_due_from() {
+		$value = INVOICE_PAYMENT::get_settings()['due_from'];
+		?>
+		<select <?php $this->print_attributes( 'due_from' ); ?>>
+			<option value="<?php echo esc_attr( INVOICE_PAYMENT::FROM_INVOICE ); ?>" <?php selected( $value, INVOICE_PAYMENT::FROM_INVOICE ); ?>><?php esc_html_e( 'Invoice date', 'woocommerce-es' ); ?></option>
+			<option value="<?php echo esc_attr( INVOICE_PAYMENT::FROM_ORDER ); ?>" <?php selected( $value, INVOICE_PAYMENT::FROM_ORDER ); ?>><?php esc_html_e( 'Order date', 'woocommerce-es' ); ?></option>
+		</select>
+		<?php
+		$this->print_help( __( 'Invoice date: the due date is set when the invoice is created; until then customers see “N days from invoice date”. Order date: customers see the due date at checkout, but if you invoice much later the invoice may already be overdue. Existing orders keep the option they were placed with.', 'woocommerce-es' ) );
 	}
 
 	/**

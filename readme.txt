@@ -5,8 +5,8 @@ Donate link: https://close.marketing/go/donate/
 Requires at least: 5.0
 Requires PHP: 7.4
 Tested up to: 7.1
-Stable tag: 3.5.3-beta.5
-Version: 3.5.3-beta.5
+Stable tag: 3.5.3-beta.6
+Version: 3.5.3-beta.6
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -228,7 +228,7 @@ This plugin uses the VIES (VAT Information Exchange System) service provided by 
 == Changelog ==
 
 = next =
-* Added: Invoice payment gateway. Customers can pay by invoice with payment terms set globally, per product category or per product, and limited by user role. The order is sent to the ERP unpaid and with its due date (`paymentDays` and `dueDate` in the order data). Disabled by default; see Settings > Invoice payment.
+* Added: Invoice payment gateway. Customers can pay by invoice with payment terms set globally, per product category or per product, and limited by user role. The order is sent to the ERP unpaid and with its due date, counted from the invoice date or the order date (`paymentDays` and `dueDate` in the order data). Disabled by default; see Settings > Invoice payment.
 * Fixed: Orders and refunds are sent to the ERP in the currency of the order. The shop currency was sent instead, so orders in other currencies were created with the right amount but the wrong currency.
 * Added: VAT validation status (valid, invalid or unverified) in the order metabox, saved in a way compatible with HPOS, and live VAT validation on the admin order screen when the VAT number or the country changes.
 * Fixed: VIES checks now work for any EU country, and a temporary VIES failure no longer overwrites a previous valid or invalid result for the same VAT number when the order is saved in the admin.

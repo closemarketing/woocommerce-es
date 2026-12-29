@@ -263,7 +263,7 @@ class Invoice_Payment_Fields {
 	 * ERP document of the order in each connector that syncs orders.
 	 *
 	 * @param \WC_Order $order Order.
-	 * @return array Connector label => document number, or empty string when not created yet.
+	 * @return array Connector label => document number (empty when not created yet) and invoice date.
 	 */
 	private function get_erp_documents( $order ) {
 		$documents = array();
@@ -277,7 +277,10 @@ class Invoice_Payment_Fields {
 			$number = (string) $order->get_meta( $prefix . '_invoice_id' );
 
 			// The document number may be empty for a draft that already exists.
-			$documents[ $meta['label'] ?? $connector_id ] = $doc_id && $number ? $number : $doc_id;
+			$documents[ $meta['label'] ?? $connector_id ] = array(
+				'number' => $doc_id && $number ? $number : $doc_id,
+				'date'   => $doc_id ? (string) $order->get_meta( INVOICE_PAYMENT::get_invoice_date_key( substr( $prefix, 1 ) ) ) : '',
+			);
 		}
 		return $documents;
 	}
@@ -293,7 +296,8 @@ class Invoice_Payment_Fields {
 			return;
 		}
 
-		$terms     = INVOICE_PAYMENT::get_order_terms( $order );
+		$days      = INVOICE_PAYMENT::get_order_days( $order );
+		$due_date  = INVOICE_PAYMENT::get_order_due_date( $order );
 		$highest   = INVOICE_PAYMENT::get_order_items_terms( $order );
 		$documents = $this->get_erp_documents( $order );
 		?>
@@ -301,31 +305,42 @@ class Invoice_Payment_Fields {
 			<h3><?php esc_html_e( 'Invoice payment terms', 'woocommerce-es' ); ?></h3>
 			<p>
 				<label for="conecom-invoice-order-days"><strong><?php esc_html_e( 'Payment days', 'woocommerce-es' ); ?></strong></label><br>
-				<input type="number" min="1" step="1" id="conecom-invoice-order-days" name="conecom_invoice_order_days" value="<?php echo esc_attr( (string) $terms['days'] ); ?>">
+				<input type="number" min="1" step="1" id="conecom-invoice-order-days" name="conecom_invoice_order_days" value="<?php echo esc_attr( (string) $days ); ?>">
 				<?php esc_html_e( 'days', 'woocommerce-es' ); ?>
-			</p>
-			<p>
-				<strong><?php esc_html_e( 'Due date', 'woocommerce-es' ); ?></strong><br>
-				<?php echo esc_html( INVOICE_PAYMENT::format_due_date( $terms['due_date'] ) ); ?>
 			</p>
 			<p class="description">
 				<?php
-				if ( $highest && $highest['days'] === $terms['days'] ) {
+				if ( $highest && $highest['days'] === $days ) {
 					/* translators: %s: product name. */
 					echo esc_html( sprintf( __( 'Taken from the highest item (%s).', 'woocommerce-es' ), get_the_title( $highest['product_id'] ) ) ) . ' ';
 				}
-				esc_html_e( 'Saving recalculates the due date from the order date.', 'woocommerce-es' );
+				if ( $due_date ) {
+					/* translators: %s: due date. */
+					echo esc_html( sprintf( __( 'Due date: %s, counted from the order date.', 'woocommerce-es' ), INVOICE_PAYMENT::format_date( $due_date ) ) );
+				} else {
+					esc_html_e( 'The due date is counted from the invoice date.', 'woocommerce-es' );
+				}
 				?>
 			</p>
 			<?php foreach ( $documents as $label => $document ) : ?>
 				<p>
 					<strong><?php echo esc_html( $label ); ?>:</strong>
 					<?php
-					if ( '' === $document ) {
+					if ( '' === $document['number'] ) {
 						esc_html_e( 'invoice pending', 'woocommerce-es' );
 					} else {
 						/* translators: %s: document number. */
-						echo esc_html( sprintf( __( 'already created (%s). If it is still a draft, save the new days and use “Update to ERP”. Once approved, the ERP may not allow changing its due date from here.', 'woocommerce-es' ), $document ) );
+						echo esc_html( sprintf( __( 'already created (%s). If it is still a draft, save the new days and use “Update to ERP”. Once approved, the ERP may not allow changing its due date from here.', 'woocommerce-es' ), $document['number'] ) );
+					}
+					if ( '' !== $document['date'] ) {
+						echo '<br>' . esc_html(
+							sprintf(
+								/* translators: %1$s: invoice date, %2$s: due date. */
+								__( 'Invoice date: %1$s. Due date: %2$s.', 'woocommerce-es' ),
+								INVOICE_PAYMENT::format_date( $document['date'] ),
+								INVOICE_PAYMENT::format_date( INVOICE_PAYMENT::get_order_due_date( $order, $document['date'] ) )
+							)
+						);
 					}
 					?>
 				</p>
@@ -335,7 +350,7 @@ class Invoice_Payment_Fields {
 	}
 
 	/**
-	 * Saves the payment days of an invoice order and recalculates its due date.
+	 * Saves the payment days of an invoice order.
 	 *
 	 * @param int $order_id Order ID.
 	 * @return void
@@ -349,9 +364,9 @@ class Invoice_Payment_Fields {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce checks the nonce and the capability before this hook.
 		$submitted = isset( $_POST['conecom_invoice_order_days'] ) ? INVOICE_PAYMENT::normalize_days( sanitize_text_field( wp_unslash( $_POST['conecom_invoice_order_days'] ) ) ) : 0;
 		$previous  = INVOICE_PAYMENT::normalize_days( $order->get_meta( INVOICE_PAYMENT::ORDER_DAYS ) );
-		$days      = $submitted ? $submitted : INVOICE_PAYMENT::get_order_terms( $order )['days'];
+		$days      = $submitted ? $submitted : INVOICE_PAYMENT::get_order_days( $order );
 
-		INVOICE_PAYMENT::set_order_terms( $order, $days );
+		INVOICE_PAYMENT::set_order_days( $order, $days );
 		$order->save();
 
 		if ( $previous && $previous !== $days ) {

@@ -108,6 +108,20 @@ class ORDER {
 			try {
 				$doc_id     = $order->get_meta( '_' . $meta_prefix . '_doc_id' );
 				$invoice_id = $order->get_meta( $meta_key_order );
+
+				// Invoice date: the saved one when the document exists, or today when it is
+				// created by hand.
+				$is_invoice_payment = INVOICE_PAYMENT::is_invoice_order( $order );
+				$is_new_document    = empty( $doc_id );
+				$invoice_date_key   = INVOICE_PAYMENT::get_invoice_date_key( $meta_prefix );
+				if ( $is_invoice_payment ) {
+					$manual_date  = $force ? wp_date( 'Y-m-d' ) : '';
+					$invoice_date = $is_new_document ? $manual_date : $order->get_meta( $invoice_date_key );
+					if ( $invoice_date ) {
+						$order_data = INVOICE_PAYMENT::set_invoice_date( $order_data, $order, $invoice_date );
+					}
+				}
+
 				$result     = $api_erp->create_order( $order_data, $doc_id, $invoice_id, $force );
 
 				$is_error = 'error' === ( $result['status'] ?? 'error' );
@@ -119,6 +133,9 @@ class ORDER {
 				$order->update_meta_data( $meta_key_order, $invoice_id );
 				$order->update_meta_data( '_' . $meta_prefix . '_doc_id', $doc_id );
 				$order->update_meta_data( '_' . $meta_prefix . '_doc_type', $doctype );
+				if ( $is_invoice_payment && $is_new_document && $doc_id ) {
+					$order->update_meta_data( $invoice_date_key, wp_date( 'Y-m-d', $order_data['date'] ) );
+				}
 				if ( ( $is_debug_log || $is_error ) && isset( $result['log_payload'] ) ) {
 					$order->update_meta_data( '_' . $meta_prefix . '_log_payload', $result['log_payload'] );
 				}

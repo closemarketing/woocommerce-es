@@ -141,17 +141,15 @@ class InvoicePaymentTest extends WP_UnitTestCase {
 		$this->assertTrue( INVOICE_PAYMENT::user_can_use( $guest ) );
 	}
 
-	/**
-	 * An order placed at 00:30 in Madrid is still the previous day in UTC.
-	 */
-	public function test_due_date_uses_the_store_timezone(): void {
+	public function test_due_date_and_texts(): void {
 		update_option( 'timezone_string', 'Europe/Madrid' );
 		update_option( 'date_format', 'Y-m-d' );
-		$this->assertSame( '2027-01-29', INVOICE_PAYMENT::calculate_due_date( 45, new DateTime( '2026-12-14 23:30:00 UTC' ) ) );
+		$this->assertSame( '2027-01-29', INVOICE_PAYMENT::calculate_due_date( 45, '2026-12-15' ) );
 		// Across the daylight saving change.
-		$this->assertSame( '2026-04-14', INVOICE_PAYMENT::calculate_due_date( 30, new DateTime( '2026-03-14 23:30:00 UTC' ) ) );
+		$this->assertSame( '2026-04-14', INVOICE_PAYMENT::calculate_due_date( 30, '2026-03-15' ) );
 
-		$this->assertSame( '2027-01-29', gmdate( 'Y-m-d', INVOICE_PAYMENT::get_due_timestamp( '2027-01-29' ) ) );
+		$this->assertSame( '2027-01-29', gmdate( 'Y-m-d', INVOICE_PAYMENT::get_day_timestamp( '2027-01-29' ) ) );
+		$this->assertSame( '45 / 45 days from invoice date', INVOICE_PAYMENT::replace_placeholders( '{days} / {due_date}', 45 ) );
 		$this->assertSame( '45 / 2027-01-29', INVOICE_PAYMENT::replace_placeholders( '{days} / {due_date}', 45, '2027-01-29' ) );
 	}
 
@@ -169,6 +167,8 @@ class InvoicePaymentTest extends WP_UnitTestCase {
 		$this->assertSame( 'Invoice payment ({days} days)', $result['title'] );
 		$this->assertSame( 'on-hold', $result['order_status'] );
 		$this->assertSame( 30, $result['default_days'] );
+		$this->assertSame( 'invoice', $result['due_from'] );
+		$this->assertSame( 'order', INVOICE_PAYMENT::sanitize_settings( array( 'due_from' => 'order' ) )['due_from'] );
 		$this->assertEqualsCanonicalizing( array( 'customer', 'guest' ), $result['roles'] );
 	}
 }

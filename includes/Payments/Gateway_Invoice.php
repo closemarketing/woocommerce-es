@@ -97,7 +97,7 @@ class Gateway_Invoice extends \WC_Payment_Gateway {
 			throw new \Exception( esc_html__( 'Invoice payment is not available for these products.', 'woocommerce-es' ) );
 		}
 
-		INVOICE_PAYMENT::set_order_terms( $order, $terms['days'] );
+		INVOICE_PAYMENT::set_order_days( $order, $terms['days'] );
 
 		// Not payment_complete(): the customer has not paid yet.
 		$order->update_status(

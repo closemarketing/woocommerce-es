@@ -75,7 +75,7 @@ class GatewayInvoiceTest extends WP_UnitTestCase {
 		$key = WC()->cart->add_to_cart( $this->create_product( 'allow', 45 )->get_id() );
 		$this->assertTrue( $gateway->is_available() );
 		$this->assertSame( 'Invoice payment (45 days)', $gateway->get_title() );
-		$this->assertStringContainsString( 'Due date: ', $gateway->get_description() );
+		$this->assertStringContainsString( '45 days from invoice date', $gateway->get_description() );
 
 		WC()->cart->remove_cart_item( $key );
 		$this->assertSame( 'Invoice payment (30 days)', $gateway->get_title() );
@@ -92,7 +92,7 @@ class GatewayInvoiceTest extends WP_UnitTestCase {
 		$this->assertSame( 'success', $result['result'] );
 		$this->assertSame( 'on-hold', $order->get_status() );
 		$this->assertSame( 'Invoice payment (45 days)', $order->get_payment_method_title() );
-		$this->assertSame( array( 'days' => 45, 'due_date' => '2027-01-29' ), INVOICE_PAYMENT::get_order_terms( $order ) );
+		$this->assertSame( 45, INVOICE_PAYMENT::get_order_days( $order ) );
 	}
 
 	/**
@@ -119,8 +119,11 @@ class GatewayInvoiceTest extends WP_UnitTestCase {
 	 */
 	public function test_completed_invoice_order_is_sent_unpaid_with_due_date(): void {
 		$order = $this->create_order( $this->create_product( 'allow', 45 ) );
-		INVOICE_PAYMENT::set_order_terms( $order, 45 );
+		INVOICE_PAYMENT::set_order_days( $order, 45 );
 		$order->set_status( 'completed' );
+		// 00:30 in Madrid is still the previous day in UTC.
+		update_option( 'timezone_string', 'Europe/Madrid' );
+		$order->set_date_completed( strtotime( '2027-02-28 23:30:00 UTC' ) );
 		$order->save();
 
 		$settings = array( 'treasury_accounts' => array( INVOICE_PAYMENT::GATEWAY_ID => 'bank1' ) );
@@ -130,7 +133,99 @@ class GatewayInvoiceTest extends WP_UnitTestCase {
 		$this->assertFalse( $data['is_paid'] );
 		$this->assertArrayNotHasKey( 'treasuryId', $data );
 		$this->assertSame( 45, $data['paymentDays'] );
-		$this->assertSame( '2027-01-29', wp_date( 'Y-m-d', $data['dueDate'] ) );
+		$this->assertSame( '2027-03-01', gmdate( 'Y-m-d', $data['date'] ) );
+		$this->assertSame( '2027-04-15', gmdate( 'Y-m-d', $data['dueDate'] ) );
+	}
+
+	/**
+	 * Syncs an order with a connector that records what it receives.
+	 *
+	 * @param WC_Order $order  Order.
+	 * @param object   $api    Connector.
+	 * @param bool     $force  Manual sync.
+	 * @param string   $prefix Connector meta prefix.
+	 * @return array Invoice date, due date and saved invoice date.
+	 */
+	private function sync( $order, $api, $force, $prefix = 'test' ) {
+		ORDER::create_invoice( array(), $order->get_id(), "_{$prefix}_invoice_id", $prefix, $api, $force, 'yes', 'Test', $prefix );
+		return array(
+			wp_date( 'Y-m-d', $api->data['date'] ),
+			wp_date( 'Y-m-d', $api->data['dueDate'] ),
+			wc_get_order( $order->get_id() )->get_meta( "_{$prefix}_invoice_date" ),
+		);
+	}
+
+	/**
+	 * The due date counts from the day the invoice was created, also when it is updated later.
+	 */
+	public function test_due_date_counts_from_the_invoice_date(): void {
+		$api = new class() {
+			public $data   = array();
+			public $doc_id = 'doc1';
+
+			public function create_order( $data, $doc_id, $invoice_id, $force ) {
+				$this->data = $data;
+				return array(
+					'status'      => $this->doc_id ? 'ok' : 'error',
+					'message'     => '',
+					'document_id' => $this->doc_id,
+					'invoice_id'  => '',
+				);
+			}
+		};
+
+		$order = $this->create_order( $this->create_product( 'allow', 30 ) );
+		INVOICE_PAYMENT::set_order_days( $order, 30 );
+		$order->save();
+
+		// Another connector created its document before the order was shipped.
+		$this->assertSame( array( '2026-12-15', '2027-01-14', '2026-12-15' ), $this->sync( $order, $api, false, 'crm' ) );
+
+		$order = wc_get_order( $order->get_id() );
+		$order->set_status( 'completed' );
+		$order->set_date_completed( '2027-03-01T10:00:00' );
+		$order->save();
+		$this->assertSame( array( '2027-03-01', '2027-03-31', '2027-03-01' ), $this->sync( $order, $api, false ) );
+
+		// Update with other days.
+		$order = wc_get_order( $order->get_id() );
+		INVOICE_PAYMENT::set_order_days( $order, 10 );
+		$order->save();
+		$this->assertSame( array( '2027-03-01', '2027-03-11', '2027-03-01' ), $this->sync( $order, $api, true ) );
+
+		// The document was deleted in the ERP and is created again by hand: it has today's date.
+		$api->doc_id = '';
+		$this->sync( $order, $api, true );
+		$api->doc_id = 'doc2';
+		$today       = wp_date( 'Y-m-d' );
+		$this->assertSame( array( $today, INVOICE_PAYMENT::calculate_due_date( 10, $today ), $today ), $this->sync( $order, $api, true ) );
+	}
+
+	/**
+	 * With "Order date" the due date is known when the order is placed, and changing the
+	 * setting later does not move it.
+	 */
+	public function test_due_date_can_count_from_the_order_date(): void {
+		update_option( 'date_format', 'Y-m-d' );
+		update_option( INVOICE_PAYMENT::OPTION, array( 'enabled' => 'yes', 'due_from' => 'order' ) );
+
+		$product = $this->create_product( 'allow', 45 );
+		WC()->cart->add_to_cart( $product->get_id() );
+		$this->assertStringContainsString( INVOICE_PAYMENT::calculate_due_date( 45, wp_date( 'Y-m-d' ) ), INVOICE_PAYMENT::get_checkout_texts()['description'] );
+
+		$order = $this->create_order( $product );
+		( new Gateway_Invoice() )->process_payment( $order->get_id() );
+		update_option( INVOICE_PAYMENT::OPTION, array( 'enabled' => 'yes', 'due_from' => 'invoice' ) );
+
+		$order = wc_get_order( $order->get_id() );
+		$order->set_status( 'completed' );
+		$order->set_date_completed( '2027-03-01T10:00:00' );
+		$order->save();
+		$this->assertSame( '2027-01-29', INVOICE_PAYMENT::get_order_due_date( $order ) );
+
+		$data = ORDER::generate_order_data( array(), $order, 'holded' );
+		$this->assertSame( '2027-03-01', gmdate( 'Y-m-d', $data['date'] ) );
+		$this->assertSame( '2027-01-29', gmdate( 'Y-m-d', $data['dueDate'] ) );
 	}
 
 	public function test_other_payment_methods_are_not_changed(): void {

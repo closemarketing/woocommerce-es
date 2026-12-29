@@ -120,8 +120,7 @@ class Invoice_Payment_Module {
 	 * @return string
 	 */
 	private static function get_instructions( $order ) {
-		$terms = INVOICE_PAYMENT::get_order_terms( $order );
-		return INVOICE_PAYMENT::replace_placeholders( INVOICE_PAYMENT::get_settings()['instructions'], $terms['days'], $terms['due_date'] );
+		return INVOICE_PAYMENT::replace_placeholders( INVOICE_PAYMENT::get_settings()['instructions'], INVOICE_PAYMENT::get_order_days( $order ), INVOICE_PAYMENT::get_order_due_date( $order ) );
 	}
 
 	/**

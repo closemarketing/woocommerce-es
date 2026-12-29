@@ -26,10 +26,16 @@ class INVOICE_PAYMENT {
 	const META_DAYS = '_conecom_invoice_days';
 
 	/**
-	 * Order meta keys. The due date is stored as Y-m-d in the store timezone.
+	 * Date the payment days are counted from.
+	 */
+	const FROM_INVOICE = 'invoice';
+	const FROM_ORDER   = 'order';
+
+	/**
+	 * Order meta keys.
 	 */
 	const ORDER_DAYS     = '_conecom_invoice_payment_days';
-	const ORDER_DUE_DATE = '_conecom_invoice_payment_due_date';
+	const ORDER_DUE_FROM = '_conecom_invoice_payment_due_from';
 
 	/**
 	 * Default settings.
@@ -40,11 +46,12 @@ class INVOICE_PAYMENT {
 		return array(
 			'enabled'      => 'no',
 			'title'        => __( 'Invoice payment ({days} days)', 'woocommerce-es' ),
-			'description'  => __( 'Pay by bank transfer within {days} days of receiving the invoice.', 'woocommerce-es' ),
-			'instructions' => __( 'You will receive the invoice by email. Payment due on {due_date}.', 'woocommerce-es' ),
+			'description'  => __( 'Pay by bank transfer. Payment due: {due_date}.', 'woocommerce-es' ),
+			'instructions' => __( 'You will receive the invoice by email. Payment due: {due_date}.', 'woocommerce-es' ),
 			'order_status' => 'on-hold',
 			'allow_all'    => 'no',
 			'default_days' => 30,
+			'due_from'     => self::FROM_INVOICE,
 			'roles'        => array(),
 		);
 	}
@@ -94,8 +101,19 @@ class INVOICE_PAYMENT {
 			'order_status' => in_array( $status, self::ORDER_STATUSES, true ) ? $status : $defaults['order_status'],
 			'allow_all'    => 'yes' === ( $input['allow_all'] ?? 'no' ) ? 'yes' : 'no',
 			'default_days' => $days ? $days : $defaults['default_days'],
+			'due_from'     => self::normalize_due_from( $input['due_from'] ?? '' ),
 			'roles'        => array_values( array_intersect( $valid, $roles ) ),
 		);
+	}
+
+	/**
+	 * Normalizes the date the payment days are counted from.
+	 *
+	 * @param mixed $due_from Raw value.
+	 * @return string
+	 */
+	public static function normalize_due_from( $due_from ) {
+		return self::FROM_ORDER === $due_from ? self::FROM_ORDER : self::FROM_INVOICE;
 	}
 
 	/**
@@ -261,38 +279,36 @@ class INVOICE_PAYMENT {
 	}
 
 	/**
-	 * Calculates the due date in the store timezone.
+	 * Calculates the due date.
 	 *
-	 * @param int                     $days Payment days.
-	 * @param \DateTimeInterface|null $from Start date. Defaults to now.
+	 * @param int    $days Payment days.
+	 * @param string $from Start date (Y-m-d).
 	 * @return string Y-m-d.
 	 */
-	public static function calculate_due_date( $days, $from = null ) {
-		$timestamp = $from ? $from->getTimestamp() : time();
-		return ( new \DateTimeImmutable( '@' . $timestamp ) )
-			->setTimezone( wp_timezone() )
+	public static function calculate_due_date( $days, $from ) {
+		return ( new \DateTimeImmutable( $from, wp_timezone() ) )
 			->modify( '+' . absint( $days ) . ' days' )
 			->format( 'Y-m-d' );
 	}
 
 	/**
-	 * Timestamp of a due date, at noon so the day is the same in the store timezone and in UTC.
+	 * Timestamp of a date, at noon so the day is the same in the store timezone and in UTC.
 	 *
-	 * @param string $due_date Y-m-d.
+	 * @param string $date Y-m-d.
 	 * @return int
 	 */
-	public static function get_due_timestamp( $due_date ) {
-		return ( new \DateTimeImmutable( $due_date . ' 12:00:00', wp_timezone() ) )->getTimestamp();
+	public static function get_day_timestamp( $date ) {
+		return ( new \DateTimeImmutable( $date . ' 12:00:00', wp_timezone() ) )->getTimestamp();
 	}
 
 	/**
-	 * Due date in the site date format.
+	 * Date in the site date format.
 	 *
-	 * @param string $due_date Y-m-d.
+	 * @param string $date Y-m-d.
 	 * @return string
 	 */
-	public static function format_due_date( $due_date ) {
-		return (string) wp_date( get_option( 'date_format' ), self::get_due_timestamp( $due_date ) );
+	public static function format_date( $date ) {
+		return (string) wp_date( get_option( 'date_format' ), self::get_day_timestamp( $date ) );
 	}
 
 	/**
@@ -300,15 +316,17 @@ class INVOICE_PAYMENT {
 	 *
 	 * @param string $text     Text.
 	 * @param int    $days     Payment days.
-	 * @param string $due_date Due date (Y-m-d).
+	 * @param string $due_date Due date (Y-m-d), or empty when it depends on the invoice date.
 	 * @return string
 	 */
-	public static function replace_placeholders( $text, $days, $due_date ) {
+	public static function replace_placeholders( $text, $days, $due_date = '' ) {
+		/* translators: %d: payment days. */
+		$due_text = $due_date ? self::format_date( $due_date ) : sprintf( __( '%d days from invoice date', 'woocommerce-es' ), absint( $days ) );
 		return strtr(
 			(string) $text,
 			array(
 				'{days}'     => (string) absint( $days ),
-				'{due_date}' => self::format_due_date( $due_date ),
+				'{due_date}' => $due_text,
 			)
 		);
 	}
@@ -319,20 +337,13 @@ class INVOICE_PAYMENT {
 	 * @return array{title: string, description: string}
 	 */
 	public static function get_checkout_texts() {
-		$settings    = self::get_settings();
-		$days        = self::get_cart_days() ?? (int) $settings['default_days'];
-		$due_date    = self::calculate_due_date( $days );
-		$description = $settings['description'];
-
-		// The customer always sees the due date, even when the text does not include it.
-		if ( false === strpos( $settings['title'] . $description, '{due_date}' ) ) {
-			/* translators: {due_date} is a placeholder, do not translate it. */
-			$description = trim( $description . "\n" . __( 'Due date: {due_date}', 'woocommerce-es' ) );
-		}
+		$settings = self::get_settings();
+		$days     = self::get_cart_days() ?? (int) $settings['default_days'];
+		$due_date = self::FROM_ORDER === $settings['due_from'] ? self::calculate_due_date( $days, (string) wp_date( 'Y-m-d' ) ) : '';
 
 		return array(
 			'title'       => self::replace_placeholders( $settings['title'], $days, $due_date ),
-			'description' => self::replace_placeholders( $description, $days, $due_date ),
+			'description' => self::replace_placeholders( $settings['description'], $days, $due_date ),
 		);
 	}
 
@@ -347,42 +358,75 @@ class INVOICE_PAYMENT {
 	}
 
 	/**
-	 * Sets the payment terms of an order, without saving it.
+	 * Sets the payment days of an order, without saving it.
+	 *
+	 * It also keeps the date they are counted from, so later changes in the settings do not
+	 * change the due date of existing orders.
 	 *
 	 * @param \WC_Order $order Order.
 	 * @param int       $days  Payment days.
 	 * @return void
 	 */
-	public static function set_order_terms( $order, $days ) {
-		$due_date = self::calculate_due_date( $days, $order->get_date_created() );
-
+	public static function set_order_days( $order, $days ) {
 		$order->update_meta_data( self::ORDER_DAYS, absint( $days ) );
-		$order->update_meta_data( self::ORDER_DUE_DATE, $due_date );
-		$order->set_payment_method_title( self::replace_placeholders( self::get_settings()['title'], $days, $due_date ) );
+		$order->update_meta_data( self::ORDER_DUE_FROM, self::get_order_due_from( $order ) );
+		$order->set_payment_method_title( self::replace_placeholders( self::get_settings()['title'], $days, self::get_order_due_date( $order ) ) );
 	}
 
 	/**
-	 * Payment terms of an order.
-	 *
-	 * Orders created in the admin may have no terms saved: they are resolved from their items.
+	 * Date the payment days of an order are counted from.
 	 *
 	 * @param \WC_Order $order Order.
-	 * @return array{days: int, due_date: string}
+	 * @return string
 	 */
-	public static function get_order_terms( $order ) {
-		$days     = self::normalize_days( $order->get_meta( self::ORDER_DAYS ) );
-		$due_date = (string) $order->get_meta( self::ORDER_DUE_DATE );
+	private static function get_order_due_from( $order ) {
+		$due_from = $order->get_meta( self::ORDER_DUE_FROM );
+		return self::normalize_due_from( $due_from ? $due_from : self::get_settings()['due_from'] );
+	}
 
-		if ( ! $days ) {
-			$terms    = self::get_order_items_terms( $order );
-			$days     = $terms ? $terms['days'] : (int) self::get_settings()['default_days'];
-			$due_date = '';
+	/**
+	 * Due date of an order.
+	 *
+	 * @param \WC_Order $order        Order.
+	 * @param string    $invoice_date Invoice date (Y-m-d), or empty when there is no invoice yet.
+	 * @return string Y-m-d, or empty when it depends on an invoice that does not exist yet.
+	 */
+	public static function get_order_due_date( $order, $invoice_date = '' ) {
+		$from = $invoice_date;
+		if ( self::FROM_ORDER === self::get_order_due_from( $order ) ) {
+			$created = $order->get_date_created();
+			$from    = (string) wp_date( 'Y-m-d', $created ? $created->getTimestamp() : null );
 		}
+		return $from ? self::calculate_due_date( self::get_order_days( $order ), $from ) : '';
+	}
 
-		return array(
-			'days'     => $days,
-			'due_date' => $due_date ? $due_date : self::calculate_due_date( $days, $order->get_date_created() ),
-		);
+	/**
+	 * Payment days of an order.
+	 *
+	 * Orders created in the admin may have no days saved: they are resolved from their items.
+	 *
+	 * @param \WC_Order $order Order.
+	 * @return int
+	 */
+	public static function get_order_days( $order ) {
+		$days = self::normalize_days( $order->get_meta( self::ORDER_DAYS ) );
+		if ( $days ) {
+			return $days;
+		}
+		$terms = self::get_order_items_terms( $order );
+		return $terms ? $terms['days'] : (int) self::get_settings()['default_days'];
+	}
+
+	/**
+	 * Meta key with the invoice date (Y-m-d, store timezone) sent to a connector.
+	 *
+	 * It is saved per connector because each one can create its document on a different day.
+	 *
+	 * @param string $meta_prefix Per-connector prefix for order metadata.
+	 * @return string
+	 */
+	public static function get_invoice_date_key( $meta_prefix ) {
+		return '_' . $meta_prefix . '_invoice_date';
 	}
 
 	/**
@@ -391,7 +435,7 @@ class INVOICE_PAYMENT {
 	 * WooCommerce considers completed orders as paid, but here the customer has not paid yet:
 	 * without this, the connector would register a payment in the ERP.
 	 *
-	 * @param array     $order_data Order data.
+	 * @param array     $order_data Order data. Its "date" is the invoice date.
 	 * @param \WC_Order $order      Order.
 	 * @return array
 	 */
@@ -400,12 +444,24 @@ class INVOICE_PAYMENT {
 			return $order_data;
 		}
 
-		$terms = self::get_order_terms( $order );
 		unset( $order_data['treasuryId'] );
 		$order_data['is_paid']     = false;
-		$order_data['paymentDays'] = $terms['days'];
-		$order_data['dueDate']     = self::get_due_timestamp( $terms['due_date'] );
+		$order_data['paymentDays'] = self::get_order_days( $order );
 
+		return self::set_invoice_date( $order_data, $order, (string) wp_date( 'Y-m-d', (int) $order_data['date'] ) );
+	}
+
+	/**
+	 * Sets the invoice date and its due date.
+	 *
+	 * @param array     $order_data   Order data.
+	 * @param \WC_Order $order        Order.
+	 * @param string    $invoice_date Y-m-d.
+	 * @return array
+	 */
+	public static function set_invoice_date( $order_data, $order, $invoice_date ) {
+		$order_data['date']    = self::get_day_timestamp( $invoice_date );
+		$order_data['dueDate'] = self::get_day_timestamp( self::get_order_due_date( $order, $invoice_date ) );
 		return $order_data;
 	}
 }
